@@ -1,0 +1,114 @@
+<%- include('partials/header', { title: 'Nhập thông tin hằng ngày' }) %>
+
+<section class="card">
+  <h2>Nhập thông tin ngày</h2>
+  <p class="muted">Mặc định là hôm nay. Bạn có thể chọn nhiều người nấu ăn và tùy chọn người rửa bát thủ công nếu hôm đó chủ động rửa.</p>
+
+  <form action="/admin/daily/auto" method="POST" class="form-grid">
+    <label>Ngày</label>
+    <input type="date" name="logDate" value="<%= today %>" required />
+
+    <label>Người nấu ăn (+<%= Number(weights.find(w => w.action === 'COOKING')?.points || 0).toFixed(2) %>/người)</label>
+    <div class="checkbox-grid">
+      <% users.filter(u => u.is_active).forEach(user => { %>
+        <label class="checkbox-item">
+          <input
+            type="checkbox"
+            name="cookingUserIds"
+            value="<%= user.id %>"
+            <%= todayCookingIds.includes(user.id) ? 'checked' : '' %>
+          />
+          <span><%= user.name %> (điểm: <%= Number(user.score).toFixed(2) %>)</span>
+        </label>
+      <% }) %>
+    </div>
+
+    <label>Người nấu cơm (+<%= Number(weights.find(w => w.action === 'RICE')?.points || 0).toFixed(2) %>)</label>
+    <select name="riceUserId" required>
+      <option value="">-- Chọn --</option>
+      <% users.filter(u => u.is_active).forEach(user => { %>
+        <option value="<%= user.id %>" <%= todayRiceId === user.id ? 'selected' : '' %>>
+          <%= user.name %> (điểm: <%= Number(user.score).toFixed(2) %>)
+        </option>
+      <% }) %>
+    </select>
+
+    <label>Người đi vắng trong ngày</label>
+    <div class="checkbox-grid">
+      <% users.filter(u => u.is_active).forEach(user => { %>
+        <label class="checkbox-item">
+          <input
+            type="checkbox"
+            name="absentUserIds"
+            value="<%= user.id %>"
+            <%= todayAbsenceIds.includes(user.id) ? 'checked' : '' %>
+          />
+          <span><%= user.name %></span>
+        </label>
+      <% }) %>
+    </div>
+
+    <label>Người rửa bát (tùy chọn thủ công)</label>
+    <select name="manualDishwasherUserId">
+      <option value="">-- Tự động theo thuật toán --</option>
+      <% users.filter(u => u.is_active).forEach(user => { %>
+        <option value="<%= user.id %>" <%= todaySelection && todaySelection.selection_mode === 'MANUAL' && todaySelection.selected_user_id === user.id ? 'selected' : '' %>>
+          <%= user.name %> (điểm: <%= Number(user.score).toFixed(2) %>)
+        </option>
+      <% }) %>
+    </select>
+
+    <button type="submit">Ghi nhận và chọn người rửa bát</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Kết quả rửa bát hôm nay</h2>
+  <% if (todaySelection) { %>
+    <p class="result-line">Người rửa bát: <strong><%= todaySelection.selected_name %></strong></p>
+    <p class="muted">Cách chọn: <%= todaySelection.selection_mode === 'MANUAL' ? 'Thủ công' : 'Tự động theo điểm' %></p>
+
+    <form action="/admin/dishwash/reassign" method="POST" class="inline-form wrap-form">
+      <input type="hidden" name="logDate" value="<%= today %>" />
+      <label for="reassignDishwasher">Đổi người rửa bát:</label>
+      <select id="reassignDishwasher" name="userId" required>
+        <% users.filter(u => u.is_active && !todayAbsenceIds.includes(u.id)).forEach(user => { %>
+          <option value="<%= user.id %>" <%= todaySelection.selected_user_id === user.id ? 'selected' : '' %>>
+            <%= user.name %> (điểm: <%= Number(user.score).toFixed(2) %>)
+          </option>
+        <% }) %>
+      </select>
+      <button type="submit">Cập nhật người rửa bát</button>
+    </form>
+  <% } else { %>
+    <p class="muted">Chưa có kết quả rửa bát cho hôm nay.</p>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Nhập bù ngày trước (nếu quên nhập)</h2>
+  <p class="muted">Bạn có thể thêm bản ghi cho ngày cũ. Nếu ngày đó đã có dữ liệu thì không được sửa nếu không phải ngày hiện tại.</p>
+  <form action="/admin/logs/manual" method="POST" class="form-grid">
+    <label>Ngày cần nhập bù</label>
+    <input type="date" name="logDate" required />
+
+    <label>Hành động</label>
+    <select name="action" required>
+      <option value="COOKING">Nấu ăn</option>
+      <option value="RICE">Nấu cơm</option>
+      <option value="DISHWASH">Rửa bát</option>
+    </select>
+
+    <label>Người thực hiện</label>
+    <select name="userId" required>
+      <option value="">-- Chọn --</option>
+      <% users.filter(u => u.is_active).forEach(user => { %>
+        <option value="<%= user.id %>"><%= user.name %></option>
+      <% }) %>
+    </select>
+
+    <button type="submit">Nhập bù</button>
+  </form>
+</section>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,37 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: dishwash_db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: dishwash_app
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    command: ["--default-authentication-plugin=mysql_native_password"]
+
+  web:
+    build: .
+    container_name: dishwash_web
+    restart: unless-stopped
+    depends_on:
+      - db
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: dishwash_app
+      SESSION_SECRET: super-secret-session
+      APP_TIME_ZONE: Asia/Ho_Chi_Minh
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: admin123
+
+volumes:
+  mysql_data:

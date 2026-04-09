@@ -1,0 +1,77 @@
+<%- include('partials/header', { title: 'Thống kê công việc bếp' }) %>
+
+<section class="card">
+  <h2>Bảng điểm tổng kết</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tên</th>
+        <th>Tổng điểm</th>
+        <th>Lần rửa bát gần nhất</th>
+        <th>Trạng thái</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% scoreRows.forEach(row => { %>
+        <tr>
+          <td><%= row.name %></td>
+          <td><strong><%= Number(row.score).toFixed(2) %></strong></td>
+          <td><%= row.last_dishwash_at ? new Date(row.last_dishwash_at).toLocaleDateString('vi-VN', { timeZone: appTimeZone }) : '-' %></td>
+          <td><%= row.is_active ? 'Hoạt động' : 'Tạm dừng' %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Ngày nào ai làm gì</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Ngày</th>
+        <th>Nấu ăn</th>
+        <th>Nấu cơm</th>
+        <th>Rửa bát</th>
+        <th>Đi vắng</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% dailyRows.forEach(row => { %>
+        <tr>
+          <td><%= row.log_date %></td>
+          <td><%= row.cooking_name || '-' %></td>
+          <td><%= row.rice_name || '-' %></td>
+          <td><%= row.dishwash_name || '-' %></td>
+          <td><%= row.absent_names || '-' %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Thống kê số lần theo hành động</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tên</th>
+        <th>Nấu ăn</th>
+        <th>Nấu cơm</th>
+        <th>Rửa bát</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% actionCountRows.forEach(row => { %>
+        <tr>
+          <td><%= row.name %></td>
+          <td><%= row.cooking_count %></td>
+          <td><%= row.rice_count %></td>
+          <td><%= row.dishwash_count %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<%- include('partials/footer') %>

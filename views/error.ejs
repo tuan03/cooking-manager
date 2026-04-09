@@ -1,0 +1,9 @@
+<%- include('partials/header', { title: title || 'Lỗi' }) %>
+
+<section class="card narrow-card">
+  <h2><%= title || 'Lỗi' %></h2>
+  <p><%= message || 'Đã xảy ra lỗi.' %></p>
+  <a class="button-link" href="/stats">Về trang thống kê</a>
+</section>
+
+<%- include('partials/footer') %>

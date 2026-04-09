@@ -1,0 +1,102 @@
+<%- include('partials/header', { title: 'Lịch sử nhập và chỉnh sửa' }) %>
+
+<section class="card">
+  <h2>Nhập bù nhanh</h2>
+  <form action="/admin/logs/manual" method="POST" class="inline-form wrap-form">
+    <input type="date" name="logDate" required />
+    <select name="action" required>
+      <option value="COOKING">Nấu ăn</option>
+      <option value="RICE">Nấu cơm</option>
+      <option value="DISHWASH">Rửa bát</option>
+    </select>
+    <select name="userId" required>
+      <option value="">-- Chọn người --</option>
+      <% users.forEach(user => { %>
+        <option value="<%= user.id %>"><%= user.name %></option>
+      <% }) %>
+    </select>
+    <button type="submit">Nhập bù</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Danh sách bản ghi hành động</h2>
+  <p class="muted">Chỉ bản ghi của ngày hôm nay mới được sửa/xóa.</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Ngày</th>
+        <th>Hành động</th>
+        <th>Người</th>
+        <th>Tạo lúc</th>
+        <th>Sửa/Xóa</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% logs.forEach(log => { %>
+        <% const logDate = log.log_date; %>
+        <tr>
+          <td><%= log.id %></td>
+          <td><%= logDate %></td>
+          <td><%= log.action %></td>
+          <td>
+            <% if (logDate === today) { %>
+              <form action="/admin/logs/<%= log.id %>/update" method="POST" class="inline-form">
+                <select name="userId" required>
+                  <% users.forEach(user => { %>
+                    <option value="<%= user.id %>" <%= user.id === log.user_id ? 'selected' : '' %>><%= user.name %></option>
+                  <% }) %>
+                </select>
+                <button type="submit">Lưu</button>
+              </form>
+            <% } else { %>
+              <%= log.user_name %>
+            <% } %>
+          </td>
+          <td><%= new Date(log.created_at).toLocaleString('vi-VN', { timeZone: appTimeZone }) %></td>
+          <td>
+            <% if (logDate === today) { %>
+              <form action="/admin/logs/<%= log.id %>/delete" method="POST" class="inline-form danger-form" onsubmit="return confirm('Xóa bản ghi này?')">
+                <button type="submit" class="danger">Xóa</button>
+              </form>
+            <% } else { %>
+              <span class="muted">Khóa</span>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Nhật ký thay đổi</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Bảng</th>
+        <th>Tác vụ</th>
+        <th>Người sửa</th>
+        <th>Nội dung</th>
+        <th>Thời gian</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% auditLogs.forEach(item => { %>
+        <tr>
+          <td><%= item.id %></td>
+          <td><%= item.entity_type %></td>
+          <td><%= item.operation %></td>
+          <td><%= item.changed_by %></td>
+          <td><pre class="json-preview"><%= JSON.stringify(item.detail_json, null, 2) %></pre></td>
+          <td><%= new Date(item.created_at).toLocaleString('vi-VN', { timeZone: appTimeZone }) %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<%- include('partials/footer') %>

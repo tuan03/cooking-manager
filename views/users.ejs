@@ -1,0 +1,53 @@
+<%- include('partials/header', { title: 'Quản lý người tham gia' }) %>
+
+<section class="card">
+  <h2>Thêm người mới</h2>
+  <form action="/admin/users" method="POST" class="inline-form">
+    <input type="text" name="name" placeholder="Nhập tên" required />
+    <button type="submit">Thêm</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Danh sách người tham gia</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Tên</th>
+        <th>Điểm</th>
+        <th>Lần rửa bát gần nhất</th>
+        <th>Trạng thái</th>
+        <th>Hành động</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% users.forEach(user => { %>
+        <tr>
+          <td><%= user.id %></td>
+          <td>
+            <input type="text" name="name" form="update-user-<%= user.id %>" value="<%= user.name %>" required />
+          </td>
+          <td><%= Number(user.score).toFixed(2) %></td>
+          <td><%= user.last_dishwash_at ? new Date(user.last_dishwash_at).toLocaleDateString('vi-VN', { timeZone: appTimeZone }) : '-' %></td>
+          <td>
+            <select name="isActive" form="update-user-<%= user.id %>">
+              <option value="1" <%= user.is_active ? 'selected' : '' %>>Hoạt động</option>
+              <option value="0" <%= !user.is_active ? 'selected' : '' %>>Dừng</option>
+            </select>
+          </td>
+          <td>
+            <form id="update-user-<%= user.id %>" action="/admin/users/<%= user.id %>/update" method="POST" class="inline-form">
+              <button type="submit">Lưu</button>
+            </form>
+            <form action="/admin/users/<%= user.id %>/delete" method="POST" onsubmit="return confirm('Xóa người dùng này?')" class="inline-form danger-form">
+              <button type="submit" class="danger">Xóa</button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<%- include('partials/footer') %>

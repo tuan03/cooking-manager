@@ -1,0 +1,17 @@
+<%- include('partials/header', { title: 'Chỉnh sửa trọng số điểm' }) %>
+
+<section class="card narrow-card">
+  <h2>Trọng số cộng điểm</h2>
+  <p class="muted">Cập nhật trọng số sẽ tính lại tổng điểm cho toàn bộ dữ liệu.</p>
+
+  <form action="/admin/weights" method="POST" class="form-grid">
+    <% weights.forEach(w => { %>
+      <label><%= w.action === 'COOKING' ? 'Nấu ăn' : w.action === 'RICE' ? 'Nấu cơm' : 'Rửa bát' %></label>
+      <input type="number" step="0.01" min="0" name="<%= w.action %>" value="<%= Number(w.points).toFixed(2) %>" required />
+    <% }) %>
+
+    <button type="submit">Lưu trọng số</button>
+  </form>
+</section>
+
+<%- include('partials/footer') %>
