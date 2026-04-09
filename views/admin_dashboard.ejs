@@ -2,7 +2,7 @@
 
 <section class="card">
   <h2>Nhập thông tin ngày</h2>
-  <p class="muted">Mặc định là hôm nay. Bạn có thể chọn nhiều người nấu ăn và tùy chọn người rửa bát thủ công nếu hôm đó chủ động rửa.</p>
+  <p class="muted">Mặc định là hôm nay. Bạn có thể chọn nhiều người nấu ăn và tùy chọn người rửa bát thủ công nếu hôm đó chủ động rửa. Rule mới: ai đã nấu ăn trong ngày thì không rửa bát.</p>
 
   <form action="/admin/daily/auto" method="POST" class="form-grid">
     <label>Ngày</label>
@@ -51,7 +51,7 @@
     <label>Người rửa bát (tùy chọn thủ công)</label>
     <select name="manualDishwasherUserId">
       <option value="">-- Tự động theo thuật toán --</option>
-      <% users.filter(u => u.is_active).forEach(user => { %>
+      <% users.filter(u => u.is_active && !todayCookingIds.includes(u.id)).forEach(user => { %>
         <option value="<%= user.id %>" <%= todaySelection && todaySelection.selection_mode === 'MANUAL' && todaySelection.selected_user_id === user.id ? 'selected' : '' %>>
           <%= user.name %> (điểm: <%= Number(user.score).toFixed(2) %>)
         </option>
@@ -72,7 +72,7 @@
       <input type="hidden" name="logDate" value="<%= today %>" />
       <label for="reassignDishwasher">Đổi người rửa bát:</label>
       <select id="reassignDishwasher" name="userId" required>
-        <% users.filter(u => u.is_active && !todayAbsenceIds.includes(u.id)).forEach(user => { %>
+        <% users.filter(u => u.is_active && !todayAbsenceIds.includes(u.id) && !todayCookingIds.includes(u.id)).forEach(user => { %>
           <option value="<%= user.id %>" <%= todaySelection.selected_user_id === user.id ? 'selected' : '' %>>
             <%= user.name %> (điểm: <%= Number(user.score).toFixed(2) %>)
           </option>

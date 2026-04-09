@@ -148,6 +148,14 @@ async function upsertDishwashSelection(conn, { logDate, selectedUserId, excluded
   });
 }
 
+async function isCookingOnDate(conn, logDate, userId) {
+  const [[row]] = await conn.query(
+    "SELECT id FROM action_logs WHERE log_date = ? AND action = 'COOKING' AND user_id = ? LIMIT 1",
+    [logDate, userId]
+  );
+  return Boolean(row);
+}
+
 const router = express.Router();
 router.use(requireAdmin);
 
@@ -205,6 +213,10 @@ router.post("/daily/auto", async (req, res) => {
   const invalidCooking = cookingUserIds.filter((id) => absentUserIds.includes(id));
   if (invalidCooking.length > 0 || absentUserIds.includes(riceUserId) || (manualDishwasherUserId && absentUserIds.includes(manualDishwasherUserId))) {
     return redirectWithMessage(res, "/admin", "Người vắng mặt không thể được chọn để nấu hoặc rửa bát.", "error");
+  }
+
+  if (manualDishwasherUserId && cookingUserIds.includes(manualDishwasherUserId)) {
+    return redirectWithMessage(res, "/admin", "Theo rule mới, người đã nấu ăn hôm nay không được rửa bát.", "error");
   }
 
   try {
@@ -265,7 +277,9 @@ router.post("/daily/auto", async (req, res) => {
         candidateUserIds = [manualDishwasherUserId];
         mode = "MANUAL";
       } else {
-        const selection = await selectDishwasherForDate(logDate, conn);
+        const selection = await selectDishwasherForDate(logDate, conn, {
+          excludeUserIds: cookingUserIds
+        });
         selectedUserId = selection.selected.id;
         selectedUserName = selection.selected.name;
         excludedUserId = selection.excludedUserId;
@@ -326,6 +340,11 @@ router.post("/dishwash/reassign", async (req, res) => {
       );
       if (absenceRow) {
         throw new Error("Không thể chọn người đang đi vắng để rửa bát.");
+      }
+
+      const cookingToday = await isCookingOnDate(conn, logDate, userId);
+      if (cookingToday) {
+        throw new Error("Theo rule mới, người đã nấu ăn hôm nay không được rửa bát.");
       }
 
       await replaceSingleActionLog(conn, {
@@ -404,6 +423,11 @@ router.post("/logs/manual", async (req, res) => {
       }
 
       if (action === "DISHWASH") {
+        const cookingOnDate = await isCookingOnDate(conn, logDate, userId);
+        if (cookingOnDate) {
+          throw new Error("Theo rule mới, người đã nấu ăn trong ngày này không được rửa bát.");
+        }
+
         await upsertDishwashSelection(conn, {
           logDate,
           selectedUserId: userId,
@@ -642,6 +666,11 @@ router.post("/logs/:id/update", async (req, res) => {
       await conn.query("UPDATE action_logs SET user_id = ?, updated_by = ? WHERE id = ?", [newUserId, actor, id]);
 
       if (existing.action === "DISHWASH") {
+        const cookingOnDate = await isCookingOnDate(conn, existing.log_date, newUserId);
+        if (cookingOnDate) {
+          throw new Error("Theo rule mới, người đã nấu ăn hôm đó không được rửa bát.");
+        }
+
         await upsertDishwashSelection(conn, {
           logDate: existing.log_date,
           selectedUserId: newUserId,
