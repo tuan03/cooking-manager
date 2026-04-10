@@ -8,8 +8,11 @@ const { todayDateOnly, toDateOnly } = require("../utils");
 const VALID_ACTIONS = ["COOKING", "RICE", "DISHWASH"];
 
 function redirectWithMessage(res, path, message, type = "success") {
-  const params = new URLSearchParams({ message, type });
-  return res.redirect(`${path}?${params.toString()}`);
+  const [basePath, queryString] = path.split("?");
+  const params = new URLSearchParams(queryString || "");
+  params.set("message", message);
+  params.set("type", type);
+  return res.redirect(`${basePath}?${params.toString()}`);
 }
 
 function normalizeArray(value) {
@@ -70,13 +73,13 @@ async function ensureUsersExist(conn, userIds) {
   }
 }
 
-async function replaceSingleActionLog(conn, { logDate, action, userId, actor }) {
+async function replaceSingleActionLog(conn, { logDate, action, userId, actor, enforceSameDay = true }) {
   const [existingRows] = await conn.query(
     "SELECT id, user_id FROM action_logs WHERE log_date = ? AND action = ? ORDER BY id",
     [logDate, action]
   );
 
-  if (existingRows.length > 0 && logDate !== todayDateOnly()) {
+  if (enforceSameDay && existingRows.length > 0 && logDate !== todayDateOnly()) {
     throw new Error("Chỉ được sửa bản ghi trong ngày hiện tại.");
   }
 
@@ -95,13 +98,13 @@ async function replaceSingleActionLog(conn, { logDate, action, userId, actor }) 
   });
 }
 
-async function replaceCookingLogs(conn, { logDate, userIds, actor }) {
+async function replaceCookingLogs(conn, { logDate, userIds, actor, enforceSameDay = true }) {
   const [existingRows] = await conn.query(
     "SELECT id, user_id FROM action_logs WHERE log_date = ? AND action = 'COOKING' ORDER BY id",
     [logDate]
   );
 
-  if (existingRows.length > 0 && logDate !== todayDateOnly()) {
+  if (enforceSameDay && existingRows.length > 0 && logDate !== todayDateOnly()) {
     throw new Error("Chỉ được sửa bản ghi trong ngày hiện tại.");
   }
 
@@ -162,14 +165,15 @@ router.use(requireAdmin);
 router.get("/", async (req, res, next) => {
   try {
     const today = todayDateOnly();
+    const selectedDate = toDateOnly(req.query.date) || today;
 
     const [users] = await pool.query(
       "SELECT id, name, score, is_active FROM users ORDER BY is_active DESC, name ASC"
     );
 
     const [weights] = await pool.query("SELECT action, points FROM weights ORDER BY action");
-    const [todayLogs] = await pool.query("SELECT action, user_id FROM action_logs WHERE log_date = ? ORDER BY id", [today]);
-    const [todayAbsences] = await pool.query("SELECT user_id FROM absences WHERE absent_date = ?", [today]);
+    const [todayLogs] = await pool.query("SELECT action, user_id FROM action_logs WHERE log_date = ? ORDER BY id", [selectedDate]);
+    const [todayAbsences] = await pool.query("SELECT user_id FROM absences WHERE absent_date = ?", [selectedDate]);
     const [todaySelection] = await pool.query(
       `
       SELECT s.log_date, s.selected_user_id, s.selection_mode, u.name AS selected_name
@@ -178,7 +182,7 @@ router.get("/", async (req, res, next) => {
       WHERE s.log_date = ?
       LIMIT 1
       `,
-      [today]
+      [selectedDate]
     );
 
     const todayCookingIds = todayLogs.filter((x) => x.action === "COOKING").map((x) => x.user_id);
@@ -186,6 +190,7 @@ router.get("/", async (req, res, next) => {
 
     return res.render("admin_dashboard", {
       today,
+      selectedDate,
       users,
       weights,
       todayCookingIds,
@@ -201,31 +206,27 @@ router.get("/", async (req, res, next) => {
 router.post("/daily/auto", async (req, res) => {
   const actor = req.session.username || "admin";
   const logDate = toDateOnly(req.body.logDate || new Date());
+  const redirectPath = `/admin?date=${encodeURIComponent(logDate || "")}`;
   const cookingUserIds = parseIdArray(req.body.cookingUserIds);
   const riceUserId = Number(req.body.riceUserId);
   const manualDishwasherUserId = Number(req.body.manualDishwasherUserId) || null;
   const absentUserIds = parseIdArray(req.body.absentUserIds);
 
   if (!logDate || cookingUserIds.length === 0 || !riceUserId) {
-    return redirectWithMessage(res, "/admin", "Dữ liệu không hợp lệ. Cần chọn ít nhất 1 người nấu ăn và 1 người nấu cơm.", "error");
+    return redirectWithMessage(res, redirectPath, "Dữ liệu không hợp lệ. Cần chọn ít nhất 1 người nấu ăn và 1 người nấu cơm.", "error");
   }
 
   const invalidCooking = cookingUserIds.filter((id) => absentUserIds.includes(id));
   if (invalidCooking.length > 0 || absentUserIds.includes(riceUserId) || (manualDishwasherUserId && absentUserIds.includes(manualDishwasherUserId))) {
-    return redirectWithMessage(res, "/admin", "Người vắng mặt không thể được chọn để nấu hoặc rửa bát.", "error");
+    return redirectWithMessage(res, redirectPath, "Người vắng mặt không thể được chọn để nấu hoặc rửa bát.", "error");
   }
 
   if (manualDishwasherUserId && cookingUserIds.includes(manualDishwasherUserId)) {
-    return redirectWithMessage(res, "/admin", "Theo rule mới, người đã nấu ăn hôm nay không được rửa bát.", "error");
+    return redirectWithMessage(res, redirectPath, "Theo rule mới, người đã nấu ăn hôm đó không được rửa bát.", "error");
   }
 
   try {
     const result = await withTransaction(async (conn) => {
-      const editable = await canEditDate(conn, logDate);
-      if (!editable) {
-        throw new Error("Ngày này đã có dữ liệu và không được sửa vì không phải ngày hiện tại.");
-      }
-
       const allUserIds = Array.from(
         new Set([
           ...cookingUserIds,
@@ -252,14 +253,16 @@ router.post("/daily/auto", async (req, res) => {
       await replaceCookingLogs(conn, {
         logDate,
         userIds: cookingUserIds,
-        actor
+        actor,
+        enforceSameDay: false
       });
 
       await replaceSingleActionLog(conn, {
         logDate,
         action: "RICE",
         userId: riceUserId,
-        actor
+        actor,
+        enforceSameDay: false
       });
 
       await recalculateUserScores(conn);
@@ -290,7 +293,8 @@ router.post("/daily/auto", async (req, res) => {
         logDate,
         action: "DISHWASH",
         userId: selectedUserId,
-        actor
+        actor,
+        enforceSameDay: false
       });
 
       await upsertDishwashSelection(conn, {
@@ -311,27 +315,24 @@ router.post("/daily/auto", async (req, res) => {
     });
 
     const modeText = result.mode === "MANUAL" ? "(chọn thủ công)" : "(tự động)";
-    return redirectWithMessage(res, "/admin", `Đã ghi nhận xong. Người rửa bát: ${result.selectedUserName} ${modeText}`, "success");
+    return redirectWithMessage(res, redirectPath, `Đã ghi nhận xong. Người rửa bát: ${result.selectedUserName} ${modeText}`, "success");
   } catch (error) {
-    return redirectWithMessage(res, "/admin", error.message, "error");
+    return redirectWithMessage(res, redirectPath, error.message, "error");
   }
 });
 
 router.post("/dishwash/reassign", async (req, res) => {
   const actor = req.session.username || "admin";
   const logDate = toDateOnly(req.body.logDate || new Date());
+  const redirectPath = `/admin?date=${encodeURIComponent(logDate || "")}`;
   const userId = Number(req.body.userId);
 
   if (!logDate || !userId) {
-    return redirectWithMessage(res, "/admin", "Dữ liệu đổi người rửa bát không hợp lệ.", "error");
+    return redirectWithMessage(res, redirectPath, "Dữ liệu đổi người rửa bát không hợp lệ.", "error");
   }
 
   try {
     const result = await withTransaction(async (conn) => {
-      if (logDate !== todayDateOnly()) {
-        throw new Error("Chỉ được đổi người rửa bát trong ngày hiện tại.");
-      }
-
       await ensureUsersExist(conn, [userId]);
 
       const [[absenceRow]] = await conn.query(
@@ -351,7 +352,8 @@ router.post("/dishwash/reassign", async (req, res) => {
         logDate,
         action: "DISHWASH",
         userId,
-        actor
+        actor,
+        enforceSameDay: false
       });
 
       await upsertDishwashSelection(conn, {
@@ -369,9 +371,9 @@ router.post("/dishwash/reassign", async (req, res) => {
       return selectedUser ? selectedUser.name : "";
     });
 
-    return redirectWithMessage(res, "/admin", `Đã đổi người rửa bát thành ${result}.`, "success");
+    return redirectWithMessage(res, redirectPath, `Đã đổi người rửa bát thành ${result}.`, "success");
   } catch (error) {
-    return redirectWithMessage(res, "/admin", error.message, "error");
+    return redirectWithMessage(res, redirectPath, error.message, "error");
   }
 });
 

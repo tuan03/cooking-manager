@@ -2,11 +2,17 @@
 
 <section class="card">
   <h2>Nhập thông tin ngày</h2>
-  <p class="muted">Mặc định là hôm nay. Bạn có thể chọn nhiều người nấu ăn và tùy chọn người rửa bát thủ công nếu hôm đó chủ động rửa. Rule mới: ai đã nấu ăn trong ngày thì không rửa bát.</p>
+  <p class="muted">Chọn ngày bất kỳ để xem đúng dữ liệu ngày đó (tick/check sẵn) và chỉnh sửa luôn. Rule mới: ai đã nấu ăn trong ngày thì không rửa bát.</p>
+
+  <form action="/admin" method="GET" class="inline-form wrap-form">
+    <label for="viewDate">Xem dữ liệu ngày:</label>
+    <input id="viewDate" type="date" name="date" value="<%= selectedDate %>" required />
+    <button type="submit">Tải dữ liệu ngày</button>
+  </form>
 
   <form action="/admin/daily/auto" method="POST" class="form-grid">
     <label>Ngày</label>
-    <input type="date" name="logDate" value="<%= today %>" required />
+    <input type="date" name="logDate" value="<%= selectedDate %>" required />
 
     <label>Người nấu ăn (+<%= Number(weights.find(w => w.action === 'COOKING')?.points || 0).toFixed(2) %>/người)</label>
     <div class="checkbox-grid">
@@ -63,13 +69,13 @@
 </section>
 
 <section class="card">
-  <h2>Kết quả rửa bát hôm nay</h2>
+  <h2>Kết quả rửa bát ngày đã chọn</h2>
   <% if (todaySelection) { %>
     <p class="result-line">Người rửa bát: <strong><%= todaySelection.selected_name %></strong></p>
     <p class="muted">Cách chọn: <%= todaySelection.selection_mode === 'MANUAL' ? 'Thủ công' : 'Tự động theo điểm' %></p>
 
     <form action="/admin/dishwash/reassign" method="POST" class="inline-form wrap-form">
-      <input type="hidden" name="logDate" value="<%= today %>" />
+      <input type="hidden" name="logDate" value="<%= selectedDate %>" />
       <label for="reassignDishwasher">Đổi người rửa bát:</label>
       <select id="reassignDishwasher" name="userId" required>
         <% users.filter(u => u.is_active && !todayAbsenceIds.includes(u.id) && !todayCookingIds.includes(u.id)).forEach(user => { %>
